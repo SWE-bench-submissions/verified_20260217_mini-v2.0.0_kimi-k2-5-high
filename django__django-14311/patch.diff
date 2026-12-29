@@ -1,0 +1,21 @@
+diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py
+index b6af5f5491..b6fdc2767f 100644
+--- a/django/utils/autoreload.py
++++ b/django/utils/autoreload.py
+@@ -224,7 +224,15 @@ def get_child_arguments():
+     # see https://docs.python.org/3/reference/import.html#main-spec
+     # __spec__ may not exist, e.g. when running in a Conda env.
+     if getattr(__main__, '__spec__', None) is not None and __main__.__spec__.parent:
+-        args += ['-m', __main__.__spec__.parent]
++        # __main__.__spec__.name and __main__.__spec__.parent are different when
++        # the module is run with -m module.name (where module.name is not a package
++        # with __main__.py), but the same when the module is run as -m package
++        # (where package has __main__.py).
++        spec_name = __main__.__spec__.name
++        if spec_name.endswith('.__main__'):
++            args += ['-m', __main__.__spec__.parent]
++        else:
++            args += ['-m', spec_name]
+         args += sys.argv[1:]
+     elif not py_script.exists():
+         # sys.argv[0] may not exist for several reasons on Windows.

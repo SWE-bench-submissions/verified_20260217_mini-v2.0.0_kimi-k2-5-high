@@ -1,0 +1,64 @@
+diff --git a/sympy/core/mul.py b/sympy/core/mul.py
+index d4af08fa73..255f24fac4 100644
+--- a/sympy/core/mul.py
++++ b/sympy/core/mul.py
+@@ -344,6 +344,9 @@ def flatten(cls, seq):
+                 # process nc_seq (if any)
+                 while nc_seq:
+                     o = nc_seq.pop(0)
++                    # Skip IdentityOperator if there are other non-commutative elements
++                    if o.__class__.__name__ == 'IdentityOperator' and (nc_part or nc_seq):
++                        continue
+                     if not nc_part:
+                         nc_part.append(o)
+                         continue
+diff --git a/sympy/physics/quantum/dagger.py b/sympy/physics/quantum/dagger.py
+index 17da3cfd2c..06c3975ecc 100644
+--- a/sympy/physics/quantum/dagger.py
++++ b/sympy/physics/quantum/dagger.py
+@@ -85,5 +85,19 @@ def __new__(cls, arg):
+             return obj
+         return Expr.__new__(cls, arg)
+ 
++    def __mul__(self, other):
++        from sympy.physics.quantum.operator import IdentityOperator
++        if isinstance(other, IdentityOperator):
++            return self
++        from sympy.core import Mul
++        return Mul(self, other)
++
++    def __rmul__(self, other):
++        from sympy.physics.quantum.operator import IdentityOperator
++        if isinstance(other, IdentityOperator):
++            return self
++        from sympy.core import Mul
++        return Mul(other, self)
++
+ adjoint.__name__ = "Dagger"
+ adjoint._sympyrepr = lambda a, b: "Dagger(%s)" % b._print(a.args[0])
+diff --git a/sympy/physics/quantum/operator.py b/sympy/physics/quantum/operator.py
+index 306bfee64f..335cffead6 100644
+--- a/sympy/physics/quantum/operator.py
++++ b/sympy/physics/quantum/operator.py
+@@ -310,8 +310,21 @@ def __mul__(self, other):
+         if isinstance(other, Operator):
+             return other
+ 
++        if isinstance(other, Dagger):
++            return other
++
+         return Mul(self, other)
+ 
++    def __rmul__(self, other):
++
++        if isinstance(other, Operator):
++            return other
++
++        if isinstance(other, Dagger):
++            return other
++
++        return Mul(other, self)
++
+     def _represent_default_basis(self, **options):
+         if not self.N or self.N == oo:
+             raise NotImplementedError('Cannot represent infinite dimensional' +

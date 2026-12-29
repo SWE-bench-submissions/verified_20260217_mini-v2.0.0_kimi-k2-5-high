@@ -1,0 +1,19 @@
+diff --git a/astropy/table/table.py b/astropy/table/table.py
+index 5afe2127a..447491bda 100644
+--- a/astropy/table/table.py
++++ b/astropy/table/table.py
+@@ -1243,6 +1243,14 @@ class Table:
+         # mixin class
+         if (not isinstance(data, Column) and not data_is_mixin
+                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
++            warnings.warn(
++                "In a future version (v5.2), structured arrays will be added as "
++                "Column objects instead of being converted to NdarrayMixin. "
++                "To prevent this warning and keep the current behavior, wrap "
++                "the structured array in a Column using "
++                "`Column(structured_array, dtype=structured_array.dtype)`. "
++                "This will result in the column being stored as an NdarrayMixin.",
++                FutureWarning)
+             data = data.view(NdarrayMixin)
+             data_is_mixin = True
+ 

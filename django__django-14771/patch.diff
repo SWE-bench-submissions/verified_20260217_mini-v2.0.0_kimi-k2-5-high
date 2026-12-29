@@ -1,0 +1,19 @@
+diff --git a/django/utils/autoreload.py b/django/utils/autoreload.py
+index cc65c043ab..2a82089d7b 100644
+--- a/django/utils/autoreload.py
++++ b/django/utils/autoreload.py
+@@ -219,7 +219,13 @@ def get_child_arguments():
+     import __main__
+     py_script = Path(sys.argv[0])
+ 
+-    args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
++    args = [sys.executable]
++    args += ['-W%s' % o for o in sys.warnoptions]
++    for opt_name, opt_value in (sys._xoptions or {}).items():
++        if opt_value is True:
++            args.append('-X%s' % opt_name)
++        else:
++            args.append('-X%s=%s' % (opt_name, opt_value))
+     # __spec__ is set when the server was started with the `-m` option,
+     # see https://docs.python.org/3/reference/import.html#main-spec
+     # __spec__ may not exist, e.g. when running in a Conda env.

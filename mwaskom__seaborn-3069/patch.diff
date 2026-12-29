@@ -1,0 +1,60 @@
+diff --git a/seaborn/_core/plot.py b/seaborn/_core/plot.py
+index 4f0290a4..1e98d968 100644
+--- a/seaborn/_core/plot.py
++++ b/seaborn/_core/plot.py
+@@ -1627,14 +1627,21 @@ class Plotter:
+ 
+     def _finalize_figure(self, p: Plot) -> None:
+ 
++        from seaborn._core.scales import Nominal
++
+         for sub in self._subplots:
+             ax = sub["ax"]
+             for axis in "xy":
+                 axis_key = sub[axis]
++                axis_obj = getattr(ax, f"{axis}axis")
++
++                # Check if we have a Nominal scale for this axis
++                scale = self._scales.get(axis_key)
++                is_nominal = isinstance(scale, Nominal)
+ 
+                 # Axis limits
+                 if axis_key in p._limits:
+-                    convert_units = getattr(ax, f"{axis}axis").convert_units
++                    convert_units = axis_obj.convert_units
+                     a, b = p._limits[axis_key]
+                     lo = a if a is None else convert_units(a)
+                     hi = b if b is None else convert_units(b)
+@@ -1643,6 +1650,18 @@ class Plotter:
+                     if isinstance(b, str):
+                         hi = cast(float, hi) + 0.5
+                     ax.set(**{f"{axis}lim": (lo, hi)})
++                elif is_nominal and hasattr(scale, '_units') and scale._units is not None:
++                    # For Nominal scales, set limits to +/- 0.5 from first/last tick
++                    n = len(scale._units)
++                    if axis == "x":
++                        ax.set_xlim(-0.5, n - 0.5)
++                    else:
++                        # For y-axis, invert (highest value at top)
++                        ax.set_ylim(n - 0.5, -0.5)
++
++                # Disable grid for Nominal scales
++                if is_nominal:
++                    axis_obj.grid(False)
+ 
+         engine_default = None if p._target is not None else "tight"
+         layout_engine = p._layout_spec.get("engine", engine_default)
+diff --git a/seaborn/_core/scales.py b/seaborn/_core/scales.py
+index bbd71ec1..b879cdf3 100644
+--- a/seaborn/_core/scales.py
++++ b/seaborn/_core/scales.py
+@@ -222,6 +222,9 @@ class Nominal(Scale):
+ 
+         new._spacer = spacer
+ 
++        # Store the units/categories for use in coordinate axis setup
++        new._units = units_seed
++
+         if prop.legend:
+             new._legend = units_seed, list(stringify(units_seed))
+ 

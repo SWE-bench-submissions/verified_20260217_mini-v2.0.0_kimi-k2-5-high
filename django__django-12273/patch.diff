@@ -1,0 +1,25 @@
+diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
+index 96409cc67c..a4258c0d16 100644
+--- a/django/db/models/query_utils.py
++++ b/django/db/models/query_utils.py
+@@ -163,6 +163,20 @@ class DeferredAttribute:
+             return getattr(instance, link_field.attname)
+         return None
+ 
++    def __set__(self, instance, value):
++        """
++        Set the value on the instance, and also update the parent link field
++        if this field is a primary key field inherited from a parent model.
++        """
++        instance.__dict__[self.field.attname] = value
++        # If the field is a primary key, update the parent link field if
++        # this model is a child model inheriting from a parent model.
++        opts = instance._meta
++        if self.field.primary_key:
++            link_field = opts.get_ancestor_link(self.field.model)
++            if link_field and self.field != link_field:
++                setattr(instance, link_field.attname, value)
++
+ 
+ class RegisterLookupMixin:
+ 

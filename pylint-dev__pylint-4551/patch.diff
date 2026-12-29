@@ -1,0 +1,100 @@
+diff --git a/pylint/pyreverse/inspector.py b/pylint/pyreverse/inspector.py
+index 8fa12202..0de64e20 100644
+--- a/pylint/pyreverse/inspector.py
++++ b/pylint/pyreverse/inspector.py
+@@ -176,14 +176,31 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+         """visit an astroid.Function node
+ 
+         * set the locals_type mapping
++        * set type annotation info from PEP 484 type hints
+         * optionally tag the node with a unique id
+         """
+         if hasattr(node, "locals_type"):
+             return
+         node.locals_type = collections.defaultdict(list)
++        # handle type annotations from PEP 484 type hints
++        self._handle_type_annotations(node)
+         if self.tag:
+             node.uid = self.generate_id()
+ 
++    def _handle_type_annotations(self, node):
++        """Extract and store type annotations from function arguments."""
++        if node.args.args is None or node.args.annotations is None:
++            return
++        for i, arg in enumerate(node.args.args):
++            if i < len(node.args.annotations) and node.args.annotations[i] is not None:
++                annotation = node.args.annotations[i]
++                try:
++                    inferred = set(annotation.infer())
++                    current = set(node.locals_type.get(arg.name, []))
++                    node.locals_type[arg.name] = list(current | inferred)
++                except astroid.InferenceError:
++                    pass
++
+     link_project = visit_project
+     link_module = visit_module
+     link_class = visit_classdef
+@@ -223,19 +240,60 @@ class Linker(IdGeneratorMixIn, utils.LocalsVisitor):
+         except astroid.InferenceError:
+             pass
+ 
+-    @staticmethod
+-    def handle_assignattr_type(node, parent):
++    def handle_assignattr_type(self, node, parent):
+         """handle an astroid.assignattr node
+ 
+         handle instance_attrs_type
+         """
+         try:
+-            values = set(node.infer())
++            # Check for type annotations first
++            annotated_types = self._get_annotated_types_for_assignattr(node)
++            if annotated_types:
++                # If we have type annotations, use them exclusively
++                values = annotated_types
++            else:
++                # Otherwise use inferred types
++                values = set(node.infer())
+             current = set(parent.instance_attrs_type[node.attrname])
+             parent.instance_attrs_type[node.attrname] = list(current | values)
+         except astroid.InferenceError:
+             pass
+ 
++    def _get_annotated_types_for_assignattr(self, node):
++        """Check if the assignattr value is a function parameter with a type annotation.
++        
++        Returns a set of inferred types from the annotation, or empty set if not applicable.
++        """
++        annotated_types = set()
++        
++        # Get the parent assignment node
++        assign = node.parent
++        if not isinstance(assign, astroid.Assign):
++            return annotated_types
++            
++        assigned_value = assign.value
++        if not isinstance(assigned_value, astroid.Name):
++            return annotated_types
++            
++        # Get the function frame
++        func = node.frame()
++        if not isinstance(func, astroid.FunctionDef):
++            return annotated_types
++            
++        # Check if the assigned value matches a function parameter
++        arg_name = assigned_value.name
++        for i, arg in enumerate(func.args.args):
++            if arg.name == arg_name and i < len(func.args.annotations):
++                annotation = func.args.annotations[i]
++                if annotation is not None:
++                    try:
++                        inferred = set(annotation.infer())
++                        annotated_types = annotated_types | inferred
++                    except astroid.InferenceError:
++                        pass
++                        
++        return annotated_types
++
+     def visit_import(self, node):
+         """visit an astroid.Import node
+ 

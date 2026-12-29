@@ -1,0 +1,135 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 1cecb1f79..25ec8746f 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -11,6 +11,7 @@
+ """
+ 
+ import re
++import sys
+ import warnings
+ from inspect import Parameter, Signature
+ from types import ModuleType
+@@ -2661,7 +2662,9 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+     @classmethod
+     def can_document_member(cls, member: Any, membername: str, isattr: bool, parent: Any
+                             ) -> bool:
+-        return inspect.isproperty(member) and isinstance(parent, ClassDocumenter)
++        if not isinstance(parent, ClassDocumenter):
++            return False
++        return inspect.isproperty(member, getattr(parent, 'object', None), membername)
+ 
+     def document_members(self, all_members: bool = False) -> None:
+         pass
+@@ -2670,15 +2673,41 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+         real_modname = self.get_attr(self.parent or self.object, '__module__', None)
+         return real_modname or self.modname
+ 
++    def _get_property_obj(self) -> Any:
++        """Get the property object for this documenter.
++
++        For regular properties, this is just self.object.
++        For classmethod-wrapped properties (Python 3.9+), we need to look up
++        the raw descriptor from the class __dict__.
++        """
++        if isinstance(self.object, property):
++            return self.object
++
++        # Check for classmethod-wrapped property (Python 3.9+)
++        if sys.version_info >= (3, 9) and self.parent and self.object_name:
++            for cls in getattr(self.parent, '__mro__', [self.parent]):
++                if self.object_name in cls.__dict__:
++                    descriptor = cls.__dict__[self.object_name]
++                    if isinstance(descriptor, classmethod):
++                        wrapped = getattr(descriptor, '__wrapped__', None)
++                        if isinstance(wrapped, property):
++                            return wrapped
++                    break
++        return None
++
+     def add_directive_header(self, sig: str) -> None:
+         super().add_directive_header(sig)
+         sourcename = self.get_sourcename()
+-        if inspect.isabstractmethod(self.object):
++
++        # Get the actual property object (for classmethod+property case)
++        prop = self._get_property_obj()
++
++        if prop is not None and inspect.isabstractmethod(prop):
+             self.add_line('   :abstractmethod:', sourcename)
+ 
+-        if safe_getattr(self.object, 'fget', None) and self.config.autodoc_typehints != 'none':
++        if safe_getattr(prop, 'fget', None) and self.config.autodoc_typehints != 'none':
+             try:
+-                signature = inspect.signature(self.object.fget,
++                signature = inspect.signature(prop.fget,
+                                               type_aliases=self.config.autodoc_type_aliases)
+                 if signature.return_annotation is not Parameter.empty:
+                     objrepr = stringify_typehint(signature.return_annotation)
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+index 23dd9e930..6497d8cb3 100644
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -383,14 +383,30 @@ def iscoroutinefunction(obj: Any) -> bool:
+         return False
+ 
+ 
+-def isproperty(obj: Any) -> bool:
+-    """Check if the object is property."""
++def isproperty(obj: Any, cls: Any = None, name: str = None) -> bool:
++    """Check if the object is property (or a classmethod-wrapped property)."""
+     if sys.version_info >= (3, 8):
+         from functools import cached_property  # cached_property is available since py3.8
+         if isinstance(obj, cached_property):
+             return True
+ 
+-    return isinstance(obj, property)
++    if isinstance(obj, property):
++        return True
++
++    # Check for classmethod wrapping a property (new in Python 3.9)
++    # In this case, accessing the attribute returns the computed value,
++    # but the descriptor in the class __dict__ is a classmethod wrapping a property
++    if cls is not None and name is not None:
++        for base in getattr(cls, '__mro__', [cls]):
++            if name in base.__dict__:
++                descriptor = base.__dict__[name]
++                if isinstance(descriptor, classmethod):
++                    wrapped = getattr(descriptor, '__wrapped__', None)
++                    if isinstance(wrapped, property):
++                        return True
++                break
++
++    return False
+ 
+ 
+ def isgenericalias(obj: Any) -> bool:
+@@ -836,11 +852,27 @@ def getdoc(obj: Any, attrgetter: Callable = safe_getattr,
+     * partial functions
+     * inherited docstring
+     * inherited decorated methods
++    * classmethod-wrapped properties (Python 3.9+)
+     """
+     doc = attrgetter(obj, '__doc__', None)
+     if ispartial(obj) and doc == obj.__class__.__doc__:
+         return getdoc(obj.func)
+-    elif doc is None and allow_inherited:
++    elif cls and name and sys.version_info >= (3, 9):
++        # Check for classmethod-wrapped property (Python 3.9+)
++        # In this case, obj is the computed value, not the property descriptor
++        for basecls in getmro(cls):
++            if name in basecls.__dict__:
++                descriptor = basecls.__dict__[name]
++                if isinstance(descriptor, classmethod):
++                    wrapped = getattr(descriptor, '__wrapped__', None)
++                    if isinstance(wrapped, property):
++                        # Get docstring from the property's fget function
++                        if wrapped.fget is not None:
++                            doc = attrgetter(wrapped.fget, '__doc__', None)
++                        break
++                break
++
++    if doc is None and allow_inherited:
+         if cls and name:
+             # Check a docstring of the attribute or method from super classes.
+             for basecls in getmro(cls):

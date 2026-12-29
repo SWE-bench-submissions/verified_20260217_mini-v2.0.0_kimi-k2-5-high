@@ -1,0 +1,3 @@
+GitHub tokens in these files were replaced with [REDACTED_GITHUB_TOKEN]:
+django__django-14315/job-output.json
+django__django-14315/test_output.txt

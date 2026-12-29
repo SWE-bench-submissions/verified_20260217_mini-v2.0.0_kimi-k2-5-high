@@ -1,0 +1,71 @@
+diff --git a/pylint/config/argument.py b/pylint/config/argument.py
+index 30a5fd175..96be4bd60 100644
+--- a/pylint/config/argument.py
++++ b/pylint/config/argument.py
+@@ -114,11 +114,44 @@ def _regex_transformer(value: str) -> Pattern[str]:
+ def _regexp_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     """Transforms a comma separated list of regular expressions."""
+     patterns: list[Pattern[str]] = []
+-    for pattern in _csv_transformer(value):
+-        patterns.append(_regex_transformer(pattern))
++
++    # Parse the string to split on commas only when not inside quotes
++    # This handles regex patterns that contain commas, like "(foo{1,3})"
++    current_pattern: list[str] = []
++    in_single_quote = False
++    in_double_quote = False
++
++    for char in value:
++        if char == "'" and not in_double_quote:
++            in_single_quote = not in_single_quote
++            current_pattern.append(char)
++        elif char == '"' and not in_single_quote:
++            in_double_quote = not in_double_quote
++            current_pattern.append(char)
++        elif char == "," and not in_single_quote and not in_double_quote:
++            # Split here
++            pattern = "".join(current_pattern).strip()
++            if pattern:
++                # Remove surrounding quotes if present
++                if pattern[0] in '"\'' and pattern[-1] in '"\'':
++                    pattern = pattern[1:-1]
++                patterns.append(_regex_transformer(pattern))
++            current_pattern = []
++        else:
++            current_pattern.append(char)
++
++    # Handle the last pattern
++    if current_pattern:
++        pattern = "".join(current_pattern).strip()
++        if pattern:
++            if pattern[0] in '"\'' and pattern[-1] in '"\'':
++                pattern = pattern[1:-1]
++            patterns.append(_regex_transformer(pattern))
++
+     return patterns
+ 
+ 
++
+ def _regexp_paths_csv_transfomer(value: str) -> Sequence[Pattern[str]]:
+     """Transforms a comma separated list of regular expressions paths."""
+     patterns: list[Pattern[str]] = []
+diff --git a/pylint/config/utils.py b/pylint/config/utils.py
+index 91e4ff86f..8779880f0 100644
+--- a/pylint/config/utils.py
++++ b/pylint/config/utils.py
+@@ -134,7 +134,14 @@ def _convert_option_to_argument(
+ def _parse_rich_type_value(value: Any) -> str:
+     """Parse rich (toml) types into strings."""
+     if isinstance(value, (list, tuple)):
+-        return ",".join(_parse_rich_type_value(i) for i in value)
++        # Quote values that contain commas so the CSV transformer won't split them
++        def quote_if_needed(item: Any) -> str:
++            s = _parse_rich_type_value(item)
++            if "," in s:
++                return f'"{s}"'
++            return s
++
++        return ",".join(quote_if_needed(i) for i in value)
+     if isinstance(value, re.Pattern):
+         return str(value.pattern)
+     if isinstance(value, dict):
