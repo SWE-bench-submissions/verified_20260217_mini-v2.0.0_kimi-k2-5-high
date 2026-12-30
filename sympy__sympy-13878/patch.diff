@@ -1,0 +1,266 @@
+diff --git a/sympy/assumptions/sathandlers.py b/sympy/assumptions/sathandlers.py
+index 61d62d04c..881a5f9ba 100644
+--- a/sympy/assumptions/sathandlers.py
++++ b/sympy/assumptions/sathandlers.py
+@@ -1,6 +1,7 @@
+ from __future__ import print_function, division
+ 
+-from collections import MutableMapping, defaultdict
++from collections.abc import MutableMapping
++from collections import defaultdict
+ 
+ from sympy.core import (Add, Mul, Pow, Integer, Number, NumberSymbol,)
+ from sympy.core.numbers import ImaginaryUnit
+diff --git a/sympy/core/basic.py b/sympy/core/basic.py
+index d4ca323e0..b42fd1d75 100644
+--- a/sympy/core/basic.py
++++ b/sympy/core/basic.py
+@@ -1,6 +1,7 @@
+ """Base class for all the objects in SymPy"""
+ from __future__ import print_function, division
+-from collections import Mapping, defaultdict
++from collections.abc import Mapping
++from collections import defaultdict
+ from itertools import chain
+ 
+ from .assumptions import BasicMeta, ManagedProperties
+diff --git a/sympy/core/containers.py b/sympy/core/containers.py
+index 15abd93e3..8ac11e7ec 100644
+--- a/sympy/core/containers.py
++++ b/sympy/core/containers.py
+@@ -268,7 +268,7 @@ def _sorted_args(self):
+         return tuple(sorted(self.args, key=default_sort_key))
+ 
+ 
+-class OrderedSet(collections.MutableSet):
++class OrderedSet(collections.abc.MutableSet):
+     def __init__(self, iterable=None):
+         if iterable:
+             self.map = collections.OrderedDict((item, None) for item in iterable)
+diff --git a/sympy/core/function.py b/sympy/core/function.py
+index 01ac21ed3..08fd88065 100644
+--- a/sympy/core/function.py
++++ b/sympy/core/function.py
+@@ -1238,7 +1238,7 @@ def __new__(cls, expr, *variables, **kwargs):
+             if unhandled_non_symbol:
+                 obj = None
+             else:
+-                if isinstance(v, (collections.Iterable, Tuple, MatrixCommon, NDimArray)):
++                if isinstance(v, (collections.abc.Iterable, Tuple, MatrixCommon, NDimArray)):
+                     deriv_fun = derive_by_array
+                     is_symbol = True
+                 else:
+diff --git a/sympy/matrices/matrices.py b/sympy/matrices/matrices.py
+index 91611b8c0..b0ac1daa8 100644
+--- a/sympy/matrices/matrices.py
++++ b/sympy/matrices/matrices.py
+@@ -2045,7 +2045,7 @@ def _handle_creation_inputs(cls, *args, **kwargs):
+                                  "Both dimensions must be positive".format(rows, cols))
+ 
+             # Matrix(2, 2, lambda i, j: i+j)
+-            if len(args) == 3 and isinstance(args[2], collections.Callable):
++            if len(args) == 3 and isinstance(args[2], collections.abc.Callable):
+                 op = args[2]
+                 flat_list = []
+                 for i in range(rows):
+diff --git a/sympy/matrices/sparse.py b/sympy/matrices/sparse.py
+index 7701cbc17..e21b51073 100644
+--- a/sympy/matrices/sparse.py
++++ b/sympy/matrices/sparse.py
+@@ -53,7 +53,7 @@ def __new__(cls, *args, **kwargs):
+             self.rows = as_int(args[0])
+             self.cols = as_int(args[1])
+ 
+-            if isinstance(args[2], collections.Callable):
++            if isinstance(args[2], collections.abc.Callable):
+                 op = args[2]
+                 for i in range(self.rows):
+                     for j in range(self.cols):
+diff --git a/sympy/plotting/plot.py b/sympy/plotting/plot.py
+index b3b0237d1..0b959a43a 100644
+--- a/sympy/plotting/plot.py
++++ b/sympy/plotting/plot.py
+@@ -25,7 +25,7 @@
+ from __future__ import print_function, division
+ 
+ import inspect
+-from collections import Callable
++from collections.abc import Callable
+ import warnings
+ import sys
+ 
+diff --git a/sympy/stats/crv_types.py b/sympy/stats/crv_types.py
+index fff7da80a..5652e8db2 100644
+--- a/sympy/stats/crv_types.py
++++ b/sympy/stats/crv_types.py
+@@ -45,11 +45,12 @@
+ 
+ from __future__ import print_function, division
+ 
+-from sympy import (log, sqrt, pi, S, Dummy, Interval, sympify, gamma,
+-                   Piecewise, And, Eq, binomial, factorial, Sum, floor, Abs,
++from sympy import (log, sqrt, pi, S, Dummy, Interval, sympify, gamma, asin,
++                   Piecewise, And, Eq, binomial, factorial, Sum, floor, Abs, uppergamma,
+                    Lambda, Basic, lowergamma, erf, erfc, I)
+ from sympy import beta as beta_fn
+ from sympy import cos, exp, besseli
++from sympy.functions.special.hyper import hyper
+ from sympy.stats.crv import (SingleContinuousPSpace, SingleContinuousDistribution,
+         ContinuousDistributionHandmade)
+ from sympy.stats.rv import _value_check
+@@ -153,6 +154,12 @@ class ArcsinDistribution(SingleContinuousDistribution):
+     def pdf(self, x):
+         return 1/(pi*sqrt((x - self.a)*(self.b - x)))
+ 
++    def _cdf(self, x):
++        a, b = self.a, self.b
++        return Piecewise((S.Zero, x < a),
++                         (2*asin(sqrt((x - a)/(b - a)))/pi, x <= b),
++                         (S.One, True))
++
+ def Arcsin(name, a=0, b=1):
+     r"""
+     Create a Continuous Random Variable with an arcsin distribution.
+@@ -670,6 +677,11 @@ def pdf(self, x):
+         p, a, b = self.p, self.a, self.b
+         return a*p/x*((x/b)**(a*p)/(((x/b)**a + 1)**(p + 1)))
+ 
++    def _cdf(self, x):
++        p, a, b = self.p, self.a, self.b
++        return Piecewise((S.Zero, x < 0),
++                         ((1 + (x/b)**(-a))**(-p), True))
++
+ 
+ def Dagum(name, p, a, b):
+     r"""
+@@ -786,7 +798,7 @@ def Erlang(name, k, l):
+     .. [2] http://mathworld.wolfram.com/ErlangDistribution.html
+     """
+ 
+-    return rv(name, GammaDistribution, (k, 1/l))
++    return rv(name, GammaDistribution, (k, S(1)/l))
+ 
+ #-------------------------------------------------------------------------------
+ # Exponential distribution -----------------------------------------------------
+@@ -1042,6 +1054,11 @@ def pdf(self, x):
+         a, s, m = self.a, self.s, self.m
+         return a/s * ((x-m)/s)**(-1-a) * exp(-((x-m)/s)**(-a))
+ 
++    def _cdf(self, x):
++        a, s, m = self.a, self.s, self.m
++        return Piecewise((S.Zero, x <= m),
++                         (exp(-((x - m)/s)**(-a)), True))
++
+ def Frechet(name, a, s=1, m=0):
+     r"""
+     Create a continuous random variable with a Frechet distribution.
+@@ -1108,6 +1125,11 @@ def pdf(self, x):
+         k, theta = self.k, self.theta
+         return x**(k - 1) * exp(-x/theta) / (gamma(k)*theta**k)
+ 
++    def _cdf(self, x):
++        k, theta = self.k, self.theta
++        return Piecewise((S.Zero, x < 0),
++                         (lowergamma(k, x/theta)/gamma(k), True))
++
+     def sample(self):
+         return random.gammavariate(self.k, self.theta)
+ 
+@@ -1200,6 +1222,11 @@ def pdf(self, x):
+         a, b = self.a, self.b
+         return b**a/gamma(a) * x**(-a-1) * exp(-b/x)
+ 
++    def _cdf(self, x):
++        a, b = self.a, self.b
++        return Piecewise((S.Zero, x <= 0),
++                         (uppergamma(a, b/x)/gamma(a), True))
++
+ def GammaInverse(name, a, b):
+     r"""
+     Create a continuous random variable with an inverse Gamma distribution.
+@@ -1385,6 +1412,12 @@ def pdf(self, x):
+         a, b = self.a, self.b
+         return a * b * x**(a-1) * (1-x**a)**(b-1)
+ 
++    def _cdf(self, x):
++        a, b = self.a, self.b
++        return Piecewise((S.Zero, x < 0),
++                         (1 - (1 - x**a)**b, x <= 1),
++                         (S.One, True))
++
+ def Kumaraswamy(name, a, b):
+     r"""
+     Create a Continuous Random Variable with a Kumaraswamy distribution.
+@@ -1445,6 +1478,11 @@ def pdf(self, x):
+         mu, b = self.mu, self.b
+         return 1/(2*b)*exp(-Abs(x - mu)/b)
+ 
++    def _cdf(self, x):
++        mu, b = self.mu, self.b
++        return Piecewise((exp((x - mu)/b)/2, x < mu),
++                         (1 - exp(-(x - mu)/b)/2, True))
++
+ 
+ def Laplace(name, mu, b):
+     r"""
+@@ -1501,6 +1539,10 @@ def pdf(self, x):
+         mu, s = self.mu, self.s
+         return exp(-(x - mu)/s)/(s*(1 + exp(-(x - mu)/s))**2)
+ 
++    def _cdf(self, x):
++        mu, s = self.mu, self.s
++        return 1/(1 + exp(-(x - mu)/s))
++
+ 
+ def Logistic(name, mu, s):
+     r"""
+@@ -1711,6 +1753,11 @@ def pdf(self, x):
+         mu, omega = self.mu, self.omega
+         return 2*mu**mu/(gamma(mu)*omega**mu)*x**(2*mu - 1)*exp(-mu/omega*x**2)
+ 
++    def _cdf(self, x):
++        mu, omega = self.mu, self.omega
++        return Piecewise((S.Zero, x < 0),
++                         (lowergamma(mu, mu*x**2/omega)/gamma(mu), True))
++
+ 
+ def Nakagami(name, mu, omega):
+     r"""
+@@ -2227,6 +2274,10 @@ def pdf(self, x):
+         nu = self.nu
+         return 1/(sqrt(nu)*beta_fn(S(1)/2, nu/2))*(1 + x**2/nu)**(-(nu + 1)/2)
+ 
++    def _cdf(self, x):
++        nu = self.nu
++        return S.Half + x*gamma((nu + 1)/2)*hyper((S.Half, (nu + 1)/2), (S(3)/2,), -x**2/nu)/(sqrt(pi*nu)*gamma(nu/2))
++
+ 
+ def StudentT(name, nu):
+     r"""
+@@ -2554,6 +2605,13 @@ def pdf(self, x):
+         return 1/factorial(
+             n - 1)*Sum((-1)**k*binomial(n, k)*(x - k)**(n - 1), (k, 0, floor(x)))
+ 
++    def _cdf(self, x):
++        n = self.n
++        k = Dummy("k")
++        return Piecewise((S.Zero, x < 0),
++                         (1/factorial(n)*Sum((-1)**k*binomial(n, k)*(x - k)**n, (k, 0, floor(x))), x <= n),
++                         (S.One, True))
++
+ 
+ 
+ def UniformSum(name, n):
+diff --git a/sympy/vector/coordsysrect.py b/sympy/vector/coordsysrect.py
+index baf290e8a..5ac35f03d 100644
+--- a/sympy/vector/coordsysrect.py
++++ b/sympy/vector/coordsysrect.py
+@@ -84,7 +84,7 @@ def __new__(cls, name, transformation=None, parent=None, location=None,
+                 else:
+                     transformation = Lambda(transformation[0],
+                                             transformation[1])
+-            elif isinstance(transformation, collections.Callable):
++            elif isinstance(transformation, collections.abc.Callable):
+                 x1, x2, x3 = symbols('x1 x2 x3', cls=Dummy)
+                 transformation = Lambda((x1, x2, x3),
+                                         transformation(x1, x2, x3))

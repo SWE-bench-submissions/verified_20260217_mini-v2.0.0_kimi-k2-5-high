@@ -1,0 +1,53 @@
+diff --git a/lib/matplotlib/axes/_base.py b/lib/matplotlib/axes/_base.py
+index 5203e3232c..f20921c3e0 100644
+--- a/lib/matplotlib/axes/_base.py
++++ b/lib/matplotlib/axes/_base.py
+@@ -2411,6 +2411,23 @@ class _AxesBase(martist.Artist):
+         xys = trf_to_data.transform(vertices)
+         self.update_datalim(xys, updatex=updatex, updatey=updatey)
+ 
++    def _update_collection_limits(self, collection):
++        """Update the data limits for the given collection."""
++        # TODO: Check if we should respect autolim like in add_collection
++        # TODO: See if there's a better way to handle transform checking
++        coll_trf = collection.get_transform()
++        updatex, updatey = coll_trf.contains_branch_seperately(self.transData)
++        if not (updatex or updatey):
++            return
++        if self.name != "rectilinear":
++            if updatex and coll_trf == self.get_yaxis_transform():
++                updatex = False
++            if updatey and coll_trf == self.get_xaxis_transform():
++                updatey = False
++        bbox = collection.get_datalim(self.transData)
++        if np.isfinite(bbox.intervalx).all() and np.isfinite(bbox.intervaly).all():
++            self.update_datalim(bbox.get_points(), updatex=updatex, updatey=updatey)
++
+     def add_table(self, tab):
+         """
+         Add a `.Table` to the Axes; return the table.
+@@ -2451,15 +2468,11 @@ class _AxesBase(martist.Artist):
+         """
+         Recompute the data limits based on current artists.
+ 
+-        At present, `.Collection` instances are not supported.
+-
+         Parameters
+         ----------
+         visible_only : bool, default: False
+             Whether to exclude invisible artists.
+         """
+-        # Collections are deliberately not supported (yet); see
+-        # the TODO note in artists.py.
+         self.dataLim.ignore(True)
+         self.dataLim.set_points(mtransforms.Bbox.null().get_points())
+         self.ignore_existing_data_limits = True
+@@ -2472,6 +2485,8 @@ class _AxesBase(martist.Artist):
+                     self._update_patch_limits(artist)
+                 elif isinstance(artist, mimage.AxesImage):
+                     self._update_image_limits(artist)
++                elif isinstance(artist, mcoll.Collection):
++                    self._update_collection_limits(artist)
+ 
+     def update_datalim(self, xys, updatex=True, updatey=True):
+         """

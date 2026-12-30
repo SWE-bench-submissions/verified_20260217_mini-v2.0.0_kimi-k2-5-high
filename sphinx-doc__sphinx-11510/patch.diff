@@ -1,0 +1,79 @@
+diff --git a/sphinx/directives/other.py b/sphinx/directives/other.py
+index 19f7c0a8d..dee19bc02 100644
+--- a/sphinx/directives/other.py
++++ b/sphinx/directives/other.py
+@@ -376,7 +376,73 @@ class Include(BaseInclude, SphinxDirective):
+         rel_filename, filename = self.env.relfn2path(self.arguments[0])
+         self.arguments[0] = filename
+         self.env.note_included(filename)
+-        return super().run()
++
++        # Emit the "source-read" event for the included file
++        # We need to read the file, emit the event, and then pass the
++        # modified content to the parent class
++        from docutils import io as docutils_io
++        from docutils import utils as docutils_utils
++        from pathlib import Path
++
++        current_source = self.state.document.current_source
++        path = self.arguments[0]
++        if path.startswith('<') and path.endswith('>'):
++            _base = Path(self.standard_include_path)
++            path = path[1:-1]
++        else:
++            _base = Path(current_source).parent
++        path = docutils_utils.relative_path(None, str(_base / path))
++
++        encoding = self.options.get(
++            'encoding', self.state.document.settings.input_encoding)
++        e_handler = self.state.document.settings.input_encoding_error_handler
++
++        try:
++            include_file = docutils_io.FileInput(
++                source_path=path, encoding=encoding, error_handler=e_handler)
++        except (UnicodeEncodeError, OSError):
++            # Let the parent class handle the error
++            return super().run()
++
++        startline = self.options.get('start-line', None)
++        endline = self.options.get('end-line', None)
++        try:
++            try:
++                if startline or (endline is not None):
++                    lines = include_file.readlines()
++                    rawtext = ''.join(lines[startline:endline])
++                else:
++                    rawtext = include_file.read()
++            finally:
++                include_file.close()
++        except UnicodeError:
++            # Let the parent class handle the error
++            return super().run()
++
++        # Emit the "source-read" event
++        docname = self.env.path2doc(path)
++        if docname is None:
++            docname = path
++
++        arg = [rawtext]
++        self.env.events.emit('source-read', docname, arg)
++        rawtext = arg[0]
++
++        # Store the modified content for the parent class to use
++        # We do this by monkey-patching the FileInput class temporarily
++        class ModifiedFileInput(docutils_io.FileInput):
++            def read(self):
++                return rawtext
++
++            def readlines(self):
++                return rawtext.splitlines(True)
++
++        original_FileInput = docutils_io.FileInput
++        docutils_io.FileInput = ModifiedFileInput
++        try:
++            return super().run()
++        finally:
++            docutils_io.FileInput = original_FileInput
+ 
+ 
+ def setup(app: Sphinx) -> dict[str, Any]:

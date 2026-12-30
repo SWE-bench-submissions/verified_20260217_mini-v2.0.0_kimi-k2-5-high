@@ -1,0 +1,16 @@
+diff --git a/django/db/models/query.py b/django/db/models/query.py
+index b48d0df9c0..2ef8899f60 100644
+--- a/django/db/models/query.py
++++ b/django/db/models/query.py
+@@ -211,6 +211,11 @@ class QuerySet:
+     @query.setter
+     def query(self, value):
+         self._query = value
++        # If the query has values_select set, this is a values() query.
++        # Set the appropriate iterable class to return dicts instead of model instances.
++        if value.values_select:
++            self._iterable_class = ValuesIterable
++            self._fields = value.values_select
+ 
+     def as_manager(cls):
+         # Address the circular dependency between `Queryset` and `Manager`.

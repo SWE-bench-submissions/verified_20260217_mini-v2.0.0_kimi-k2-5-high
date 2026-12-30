@@ -1,0 +1,128 @@
+diff --git a/sympy/utilities/codegen.py b/sympy/utilities/codegen.py
+index f0befb2bd..16506666a 100644
+--- a/sympy/utilities/codegen.py
++++ b/sympy/utilities/codegen.py
+@@ -718,6 +718,8 @@ def routine(self, name, expr, argument_sequence=None, global_vars=None):
+ 
+         if argument_sequence is not None:
+             # if the user has supplied IndexedBase instances, we'll accept that
++            # Keep reference to original for looking up shape info
++            orig_argument_sequence = argument_sequence
+             new_sequence = []
+             for arg in argument_sequence:
+                 if isinstance(arg, IndexedBase):
+@@ -739,7 +741,20 @@ def routine(self, name, expr, argument_sequence=None, global_vars=None):
+                 try:
+                     new_args.append(name_arg_dict[symbol])
+                 except KeyError:
+-                    new_args.append(InputArgument(symbol))
++                    if isinstance(symbol, MatrixSymbol):
++                        dims = [(S.Zero, dim - 1) for dim in symbol.shape]
++                        new_args.append(InputArgument(symbol, dimensions=dims))
++                    else:
++                        # Check if symbol is a label of an IndexedBase with shape
++                        found = False
++                        for arg in orig_argument_sequence:
++                            if isinstance(arg, IndexedBase) and arg.label == symbol and arg.shape:
++                                dims = [(S.Zero, dim - 1) for dim in arg.shape]
++                                new_args.append(InputArgument(symbol, dimensions=dims))
++                                found = True
++                                break
++                        if not found:
++                            new_args.append(InputArgument(symbol))
+             arg_list = new_args
+ 
+         return Routine(name, arg_list, return_val, local_vars, global_vars)
+@@ -1381,6 +1396,8 @@ def routine(self, name, expr, argument_sequence, global_vars):
+ 
+         if argument_sequence is not None:
+             # if the user has supplied IndexedBase instances, we'll accept that
++            # Keep reference to original for looking up shape info
++            orig_argument_sequence = argument_sequence
+             new_sequence = []
+             for arg in argument_sequence:
+                 if isinstance(arg, IndexedBase):
+@@ -1402,7 +1419,20 @@ def routine(self, name, expr, argument_sequence, global_vars):
+                 try:
+                     new_args.append(name_arg_dict[symbol])
+                 except KeyError:
+-                    new_args.append(InputArgument(symbol))
++                    if isinstance(symbol, MatrixSymbol):
++                        dims = [(S.Zero, dim - 1) for dim in symbol.shape]
++                        new_args.append(InputArgument(symbol, dimensions=dims))
++                    else:
++                        # Check if symbol is a label of an IndexedBase with shape
++                        found = False
++                        for arg in orig_argument_sequence:
++                            if isinstance(arg, IndexedBase) and arg.label == symbol and arg.shape:
++                                dims = [(S.Zero, dim - 1) for dim in arg.shape]
++                                new_args.append(InputArgument(symbol, dimensions=dims))
++                                found = True
++                                break
++                        if not found:
++                            new_args.append(InputArgument(symbol))
+             arg_list = new_args
+ 
+         return Routine(name, arg_list, return_vals, local_vars, global_vars)
+@@ -1589,6 +1619,8 @@ def routine(self, name, expr, argument_sequence, global_vars):
+ 
+         if argument_sequence is not None:
+             # if the user has supplied IndexedBase instances, we'll accept that
++            # Keep reference to original for looking up shape info
++            orig_argument_sequence = argument_sequence
+             new_sequence = []
+             for arg in argument_sequence:
+                 if isinstance(arg, IndexedBase):
+@@ -1610,7 +1642,20 @@ def routine(self, name, expr, argument_sequence, global_vars):
+                 try:
+                     new_args.append(name_arg_dict[symbol])
+                 except KeyError:
+-                    new_args.append(InputArgument(symbol))
++                    if isinstance(symbol, MatrixSymbol):
++                        dims = [(S.Zero, dim - 1) for dim in symbol.shape]
++                        new_args.append(InputArgument(symbol, dimensions=dims))
++                    else:
++                        # Check if symbol is a label of an IndexedBase with shape
++                        found = False
++                        for arg in orig_argument_sequence:
++                            if isinstance(arg, IndexedBase) and arg.label == symbol and arg.shape:
++                                dims = [(S.Zero, dim - 1) for dim in arg.shape]
++                                new_args.append(InputArgument(symbol, dimensions=dims))
++                                found = True
++                                break
++                        if not found:
++                            new_args.append(InputArgument(symbol))
+             arg_list = new_args
+ 
+         return Routine(name, arg_list, return_vals, local_vars, global_vars)
+@@ -1820,6 +1865,8 @@ def routine(self, name, expr, argument_sequence, global_vars):
+ 
+         if argument_sequence is not None:
+             # if the user has supplied IndexedBase instances, we'll accept that
++            # Keep reference to original for looking up shape info
++            orig_argument_sequence = argument_sequence
+             new_sequence = []
+             for arg in argument_sequence:
+                 if isinstance(arg, IndexedBase):
+@@ -1841,7 +1888,20 @@ def routine(self, name, expr, argument_sequence, global_vars):
+                 try:
+                     new_args.append(name_arg_dict[symbol])
+                 except KeyError:
+-                    new_args.append(InputArgument(symbol))
++                    if isinstance(symbol, MatrixSymbol):
++                        dims = [(S.Zero, dim - 1) for dim in symbol.shape]
++                        new_args.append(InputArgument(symbol, dimensions=dims))
++                    else:
++                        # Check if symbol is a label of an IndexedBase with shape
++                        found = False
++                        for arg in orig_argument_sequence:
++                            if isinstance(arg, IndexedBase) and arg.label == symbol and arg.shape:
++                                dims = [(S.Zero, dim - 1) for dim in arg.shape]
++                                new_args.append(InputArgument(symbol, dimensions=dims))
++                                found = True
++                                break
++                        if not found:
++                            new_args.append(InputArgument(symbol))
+             arg_list = new_args
+ 
+         return Routine(name, arg_list, return_vals, local_vars, global_vars)

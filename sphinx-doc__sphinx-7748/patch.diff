@@ -1,0 +1,52 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index f8e4be999..9d004d083 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1062,11 +1062,27 @@ class DocstringSignatureMixin:
+                     valid_names.extend(cls.__name__ for cls in self.object.__mro__)
+             if base not in valid_names:
+                 continue
++
++            # found a signature line
++            signatures = [(args, retann)]
++            # now look for additional signatures for overloaded methods
++            j = 1
++            while j < len(doclines):
++                match = py_ext_sig_re.match(doclines[j])
++                if match:
++                    exmod, path, base2, args2, retann2 = match.groups()
++                    if base2 in valid_names:
++                        signatures.append((args2, retann2))
++                        j += 1
++                        continue
++                break
+             # re-prepare docstring to ignore more leading indentation
+             tab_width = self.directive.state.document.settings.tab_width  # type: ignore
+-            self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[1:]),
++            self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[j:]),
+                                                         tabsize=tab_width)
+-            result = args, retann
++            result = signatures[0]
++            # store all signatures for potential use
++            self._docstring_signatures = signatures
+             # don't look any further
+             break
+         return result
+@@ -1088,6 +1104,17 @@ class DocstringSignatureMixin:
+             result = self._find_signature()
+             if result is not None:
+                 self.args, self.retann = result
++
++                # for overloaded methods, add additional signatures
++                if hasattr(self, '_docstring_signatures') and len(self._docstring_signatures) > 1:
++                    # format all signatures
++                    sigs = []
++                    for args, retann in self._docstring_signatures:
++                        sig = "(%s)" % args
++                        if retann:
++                            sig += " -> %s" % retann
++                        sigs.append(sig)
++                    return "\n".join(sigs)
+         return super().format_signature(**kwargs)  # type: ignore
+ 
+ 

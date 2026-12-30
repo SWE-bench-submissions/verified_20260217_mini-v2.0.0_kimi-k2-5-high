@@ -1,0 +1,236 @@
+diff --git a/sympy/printing/latex.py b/sympy/printing/latex.py
+index 8253b2f68..d27f84ce9 100644
+--- a/sympy/printing/latex.py
++++ b/sympy/printing/latex.py
+@@ -1477,18 +1477,67 @@ def _print_Adjoint(self, expr):
+             return r"%s^\dagger" % self._print(mat)
+ 
+     def _print_MatAdd(self, expr):
++        from sympy.matrices.expressions.matmul import MatMul
++        
++        def handle_negative_coeff(term):
++            """Check if term is a MatMul with negative coefficient and return (is_negative, new_term)"""
++            if isinstance(term, MatMul):
++                coeff, matrices = term.as_coeff_matrices()
++                if coeff.is_negative:
++                    if coeff == -1:
++                        return True, MatMul(*matrices)
++                    else:
++                        return True, MatMul(-coeff, *matrices)
++            return False, term
++        
+         terms = list(expr.args)
+-        tex = " + ".join(map(self._print, terms))
++        tex = ""
++        for i, term in enumerate(terms):
++            is_neg = False
++            if i == 0:
++                # First term: check if negative and prepend - if so
++                is_neg, term = handle_negative_coeff(term)
++                if is_neg:
++                    tex += "- "
++            else:
++                # Subsequent terms: check if negative and use - or + accordingly
++                is_neg, term = handle_negative_coeff(term)
++                if is_neg:
++                    tex += " - "
++                else:
++                    tex += " + "
++            term_tex = self._print(term)
++            if self._needs_add_brackets(term):
++                term_tex = r"\left(%s\right)" % term_tex
++            tex += term_tex
+         return tex
+ 
+     def _print_MatMul(self, expr):
+         from sympy import Add, MatAdd, HadamardProduct
++        from sympy.matrices.expressions.matmul import MatMul
+ 
+         def parens(x):
+             if isinstance(x, (Add, MatAdd, HadamardProduct)):
+                 return r"\left(%s\right)" % self._print(x)
+             return self._print(x)
+-        return ' '.join(map(parens, expr.args))
++        
++        # Handle negative coefficients
++        sign = ""
++        coeff, matrices = expr.as_coeff_matrices()
++        if coeff.is_negative:
++            sign = "- "
++            coeff = -coeff
++            if coeff == 1:
++                args = matrices
++            else:
++                args = [coeff] + matrices
++        else:
++            if coeff == 1:
++                args = matrices
++            else:
++                args = [coeff] + matrices
++        
++        return sign + ' '.join(map(parens, args))
+ 
+     def _print_Mod(self, expr, exp=None):
+         if exp is not None:
+diff --git a/sympy/printing/pretty/pretty.py b/sympy/printing/pretty/pretty.py
+index db24f4c61..e8d12b2db 100644
+--- a/sympy/printing/pretty/pretty.py
++++ b/sympy/printing/pretty/pretty.py
+@@ -819,19 +819,67 @@ def _print_BlockMatrix(self, B):
+         return self._print(B.blocks)
+ 
+     def _print_MatAdd(self, expr):
+-        return self._print_seq(expr.args, None, None, ' + ')
++        from sympy.matrices.expressions.matmul import MatMul
++        
++        def pretty_negative(pform, index):
++            """Prepend a minus sign to a pretty form."""
++            if index == 0:
++                if pform.height() > 1:
++                    pform_neg = '- '
++                else:
++                    pform_neg = '-'
++            else:
++                pform_neg = ' - '
++
++            if (pform.binding > prettyForm.NEG
++                or pform.binding == prettyForm.ADD):
++                p = stringPict(*pform.parens())
++            else:
++                p = pform
++            p = stringPict.next(pform_neg, p)
++            return prettyForm(binding=prettyForm.NEG, *p)
++        
++        terms = list(expr.args)
++        pforms = []
++        
++        for i, term in enumerate(terms):
++            if isinstance(term, MatMul):
++                coeff, matrices = term.as_coeff_matrices()
++                if coeff.is_negative:
++                    # Negative coefficient: print with - sign
++                    if coeff == -1:
++                        # Just -1, print the matrix part with a negative sign
++                        pform = self._print(MatMul(*matrices))
++                        pforms.append(pretty_negative(pform, i))
++                    else:
++                        # Other negative coefficient, print as -|coeff|*matrix
++                        pform = self._print(MatMul(-coeff, *matrices))
++                        pforms.append(pretty_negative(pform, i))
++                else:
++                    # Positive coefficient
++                    pforms.append(self._print(term))
++            else:
++                pforms.append(self._print(term))
++        
++        return prettyForm.__add__(*pforms)
+ 
+     def _print_MatMul(self, expr):
+-        args = list(expr.args)
+         from sympy import Add, MatAdd, HadamardProduct
++        coeff, matrices = expr.as_coeff_matrices()
++        if coeff == 1:
++            args = matrices
++        else:
++            args = [coeff] + matrices
++        
++        pforms = []
+         for i, a in enumerate(args):
+             if (isinstance(a, (Add, MatAdd, HadamardProduct))
+-                    and len(expr.args) > 1):
+-                args[i] = prettyForm(*self._print(a).parens())
++                    and len(args) > 1):
++                pforms.append(prettyForm(*self._print(a).parens()))
+             else:
+-                args[i] = self._print(a)
+-
+-        return prettyForm.__mul__(*args)
++                pforms.append(self._print(a))
++        
++        return prettyForm.__mul__(*pforms)
+ 
+     def _print_DotProduct(self, expr):
+         args = list(expr.args)
+diff --git a/sympy/printing/str.py b/sympy/printing/str.py
+index 0baefe0f7..7a773980f 100644
+--- a/sympy/printing/str.py
++++ b/sympy/printing/str.py
+@@ -304,16 +304,74 @@ def _print_Mul(self, expr):
+             return sign + '*'.join(a_str) + "/(%s)" % '*'.join(b_str)
+ 
+     def _print_MatMul(self, expr):
+-        return '*'.join([self.parenthesize(arg, precedence(expr))
+-            for arg in expr.args])
++        from sympy.core import S
++        sign = ""
++        coeff, matrices = expr.as_coeff_matrices()
++        if coeff.is_negative:
++            sign = "-"
++            coeff = -coeff
++            if coeff == 1:
++                args = matrices
++            else:
++                args = [coeff] + matrices
++        else:
++            if coeff == 1:
++                args = matrices
++            else:
++                args = [coeff] + matrices
++        return sign + '*'.join([self.parenthesize(arg, precedence(expr))
++            for arg in args])
+ 
+     def _print_HadamardProduct(self, expr):
+         return '.*'.join([self.parenthesize(arg, precedence(expr))
+             for arg in expr.args])
+ 
+     def _print_MatAdd(self, expr):
+-        return ' + '.join([self.parenthesize(arg, precedence(expr))
+-            for arg in expr.args])
++        from sympy.matrices.expressions.matmul import MatMul
++        
++        terms = []
++        for arg in expr.args:
++            if isinstance(arg, MatMul):
++                coeff, matrices = arg.as_coeff_matrices()
++                if coeff.is_negative:
++                    # Negative coefficient: print with - sign
++                    if coeff == -1:
++                        # Just -1, print as -matrix
++                        terms.append(('-', '*'.join([self.parenthesize(m, precedence(expr))
++                            for m in matrices])))
++                    else:
++                        # Other negative coefficient, print as -|coeff|*matrix
++                        terms.append(('-', '%s*%s' % (-coeff, '*'.join([self.parenthesize(m, precedence(expr))
++                            for m in matrices]))))
++                else:
++                    # Positive coefficient
++                    if coeff == 1:
++                        terms.append(('+', '*'.join([self.parenthesize(m, precedence(expr))
++                            for m in matrices])))
++                    else:
++                        terms.append(('+', '%s*%s' % (coeff, '*'.join([self.parenthesize(m, precedence(expr))
++                            for m in matrices]))))
++            else:
++                t = self.parenthesize(arg, precedence(expr))
++                if t.startswith('-'):
++                    terms.append(('-', t[1:]))
++                else:
++                    terms.append(('+', t))
++        
++        # Build the result string
++        result = []
++        for i, (sign, term) in enumerate(terms):
++            if i == 0:
++                # First term: don't add sign if positive
++                if sign == '-':
++                    result.append('-' + term)
++                else:
++                    result.append(term)
++            else:
++                # Subsequent terms: add sign
++                result.append(sign + ' ' + term)
++        
++        return ' '.join(result)
+ 
+     def _print_NaN(self, expr):
+         return 'nan'

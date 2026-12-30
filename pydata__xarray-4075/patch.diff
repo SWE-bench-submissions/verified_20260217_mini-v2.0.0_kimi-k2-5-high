@@ -1,0 +1,13 @@
+diff --git a/xarray/core/weighted.py b/xarray/core/weighted.py
+index 996d2e4c..41e2e202 100644
+--- a/xarray/core/weighted.py
++++ b/xarray/core/weighted.py
+@@ -107,7 +107,7 @@ class Weighted:
+             )
+ 
+         self.obj = obj
+-        self.weights = weights
++        self.weights = weights.astype(int) if weights.dtype.kind == "b" else weights
+ 
+     @staticmethod
+     def _reduce(

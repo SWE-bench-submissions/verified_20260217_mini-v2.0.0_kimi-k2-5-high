@@ -1,0 +1,17 @@
+diff --git a/src/_pytest/capture.py b/src/_pytest/capture.py
+index 3f9c60fb9..1def7a5ae 100644
+--- a/src/_pytest/capture.py
++++ b/src/_pytest/capture.py
+@@ -384,6 +384,12 @@ class FDCaptureBinary:
+             self.syscapture = SysCapture(targetfd)
+         else:
+             self.tmpfile = EncodedFile(
++                TemporaryFile(buffering=0),  # type: ignore[arg-type]
++                encoding="utf-8",
++                errors="replace",
++                newline="",  # <- Add this line to disable newline translation
++                write_through=True,
++            )
+                 # TODO: Remove type ignore, fixed in next mypy release.
+                 TemporaryFile(buffering=0),  # type: ignore[arg-type]
+                 encoding="utf-8",

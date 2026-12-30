@@ -1,0 +1,47 @@
+diff --git a/django/core/management/base.py b/django/core/management/base.py
+index abc6f79a15..742cae580a 100644
+--- a/django/core/management/base.py
++++ b/django/core/management/base.py
+@@ -43,6 +43,27 @@ class SystemCheckError(CommandError):
+     pass
+ 
+ 
++class _SubParsersAction(argparse._SubParsersAction):
++    """
++    Custom subparsers action that copies the called_from_command_line
++    and missing_args_message attributes to subparsers.
++    """
++
++    def __init__(self, **kwargs):
++        self._called_from_command_line = kwargs.pop("called_from_command_line", None)
++        self._missing_args_message = kwargs.pop("missing_args_message", None)
++        super().__init__(**kwargs)
++
++    def add_parser(self, name, **kwargs):
++        parser = super().add_parser(
++            name,
++            called_from_command_line=self._called_from_command_line,
++            missing_args_message=self._missing_args_message,
++            **kwargs,
++        )
++        return parser
++
++
+ class CommandParser(ArgumentParser):
+     """
+     Customized ArgumentParser class to improve some error messages and prevent
+@@ -71,6 +92,14 @@ class CommandParser(ArgumentParser):
+         else:
+             raise CommandError("Error: %s" % message)
+ 
++    def add_subparsers(self, **kwargs):
++        kwargs.setdefault("action", _SubParsersAction)
++        return super().add_subparsers(
++            called_from_command_line=self.called_from_command_line,
++            missing_args_message=self.missing_args_message,
++            **kwargs,
++        )
++
+ 
+ def handle_default_options(options):
+     """

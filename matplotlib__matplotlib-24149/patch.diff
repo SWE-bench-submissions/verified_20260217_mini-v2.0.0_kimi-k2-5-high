@@ -1,0 +1,62 @@
+diff --git a/lib/matplotlib/axes/_axes.py b/lib/matplotlib/axes/_axes.py
+index fdac0f3560..e82d4e72af 100644
+--- a/lib/matplotlib/axes/_axes.py
++++ b/lib/matplotlib/axes/_axes.py
+@@ -2180,12 +2180,12 @@ class Axes(_AxesBase):
+             # wrap numpy arrays.
+             try:
+                 x0 = cbook._safe_first_finite(x0)
+-            except (TypeError, IndexError, KeyError):
++            except (TypeError, StopIteration, IndexError, KeyError):
+                 pass
+ 
+             try:
+                 x = cbook._safe_first_finite(xconv)
+-            except (TypeError, IndexError, KeyError):
++            except (TypeError, StopIteration, IndexError, KeyError):
+                 x = xconv
+ 
+             delist = False
+@@ -3466,6 +3466,11 @@ class Axes(_AxesBase):
+             Otherwise, fallback to casting to an object array.
+             """
+ 
++            try:
++                first_err = cbook._safe_first_finite(err)
++            except StopIteration:
++                # If all values are non-finite, just convert to object array
++                return np.asarray(err, dtype=object)
+             if (
+                     # make sure it is not a scalar
+                     np.iterable(err) and
+@@ -3475,10 +3480,10 @@ class Axes(_AxesBase):
+                     # safe_first_element because getitem is index-first not
+                     # location first on pandas objects so err[0] almost always
+                     # fails.
+-                    isinstance(cbook._safe_first_finite(err), np.ndarray)
++                    isinstance(first_err, np.ndarray)
+             ):
+                 # Get the type of the first element
+-                atype = type(cbook._safe_first_finite(err))
++                atype = type(first_err)
+                 # Promote the outer container to match the inner container
+                 if atype is np.ndarray:
+                     # Converts using np.asarray, because data cannot
+@@ -4356,10 +4361,13 @@ class Axes(_AxesBase):
+             c = (facecolors if facecolors is not None
+                  else "b" if mpl.rcParams['_internal.classic_mode']
+                  else get_next_color_func())
+-        c_is_string_or_strings = (
+-            isinstance(c, str)
+-            or (np.iterable(c) and len(c) > 0
+-                and isinstance(cbook._safe_first_finite(c), str)))
++        try:
++            c_is_string_or_strings = (
++                isinstance(c, str)
++                or (np.iterable(c) and len(c) > 0
++                    and isinstance(cbook._safe_first_finite(c), str)))
++        except StopIteration:
++            c_is_string_or_strings = False
+ 
+         def invalid_shape_exception(csize, xsize):
+             return ValueError(

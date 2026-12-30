@@ -1,0 +1,41 @@
+diff --git a/lib/matplotlib/cbook.py b/lib/matplotlib/cbook.py
+index c9699b2e21..7b79def5ad 100644
+--- a/lib/matplotlib/cbook.py
++++ b/lib/matplotlib/cbook.py
+@@ -846,6 +846,36 @@ class Grouper:
+         siblings = self._mapping.get(weakref.ref(a), [weakref.ref(a)])
+         return [x() for x in siblings]
+ 
++    def __reduce__(self):
++        return (type(self), (), self.__getstate__())
++
++    def __getstate__(self):
++        # Return the grouped objects for pickling.
++        # Note: weak references cannot be pickled directly, so we
++        # convert them to regular objects. After unpickling, new objects
++        # will have different identities anyway, so __setstate__ just
++        # initializes an empty Grouper.
++        self.clean()
++        result = []
++        seen_groups = set()
++        for group in self._mapping.values():
++            group_id = id(group)
++            if group_id not in seen_groups:
++                seen_groups.add(group_id)
++                # Filter out None (dead references)
++                objs = [x() for x in group if x() is not None]
++                if objs:
++                    result.append(objs)
++        return result
++
++    def __setstate__(self, state):
++        # Initialize an empty mapping. After unpickling, objects have
++        # new identities, so we can't restore the old weak references.
++        # Users should call align_labels() again if needed.
++        self._mapping = {}
++
++
++
+ 
+ class GrouperView:
+     """Immutable view over a `.Grouper`."""

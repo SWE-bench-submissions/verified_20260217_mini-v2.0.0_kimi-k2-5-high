@@ -1,0 +1,58 @@
+diff --git a/sphinx/util/docfields.py b/sphinx/util/docfields.py
+index 3a3367ebe..ec6b70804 100644
+--- a/sphinx/util/docfields.py
++++ b/sphinx/util/docfields.py
+@@ -35,6 +35,44 @@ def _is_single_paragraph(node: nodes.field_body) -> bool:
+     return False
+ 
+ 
++def _is_balanced_brackets(s: str) -> bool:
++    """Check if brackets in the string are balanced."""
++    brackets = {'()': 0, '[]': 0}
++    for c in s:
++        if c == '(':
++            brackets['()'] += 1
++        elif c == ')':
++            brackets['()'] -= 1
++        elif c == '[':
++            brackets['[]'] += 1
++        elif c == ']':
++            brackets['[]'] -= 1
++    return all(v == 0 for v in brackets.values())
++
++
++def _split_type_and_name(fieldarg: str) -> Tuple[str, str]:
++    """Split fieldarg into type and name, respecting bracket nesting.
++    
++    Examples:
++        "dict(str, str) opc_meta" -> ("dict(str, str)", "opc_meta")
++        "int count" -> ("int", "count")
++    """
++    words = fieldarg.split()
++    if len(words) < 2:
++        raise ValueError("Not enough parts to split")
++    
++    # Build up the type portion word by word until brackets are balanced
++    argtype_parts = [words[0]]
++    argname_parts = words[1:]
++    
++    current_type = ' '.join(argtype_parts)
++    while not _is_balanced_brackets(current_type) and argname_parts:
++        argtype_parts.append(argname_parts.pop(0))
++        current_type = ' '.join(argtype_parts)
++    
++    return current_type, ' '.join(argname_parts)
++
++
+ class Field:
+     """A doc field that is never grouped.  It can have an argument or not, the
+     argument can be linked using a specified *rolename*.  Field should be used
+@@ -298,7 +336,7 @@ class DocFieldTransformer:
+             # also support syntax like ``:param type name:``
+             if typedesc.is_typed:
+                 try:
+-                    argtype, argname = fieldarg.split(None, 1)
++                    argtype, argname = _split_type_and_name(fieldarg)
+                 except ValueError:
+                     pass
+                 else:

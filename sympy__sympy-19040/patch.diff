@@ -1,0 +1,57 @@
+diff --git a/sympy/polys/euclidtools.py b/sympy/polys/euclidtools.py
+index bf78be289e..1c7123bef8 100644
+--- a/sympy/polys/euclidtools.py
++++ b/sympy/polys/euclidtools.py
+@@ -940,13 +940,22 @@ def _dmp_simplify_gcd(f, g, u, K):
+     df = dmp_degree(f, u)
+     dg = dmp_degree(g, u)
+ 
++    # If both have positive degree in x_0, we can't simplify
+     if df > 0 and dg > 0:
+         return None
+ 
++    # If one has degree 0 and the other has positive degree, 
++    # they involve different sets of variables and are likely coprime
++    # (assuming they are primitive). Don't use this shortcut.
++    if (df > 0 and dg == 0) or (df == 0 and dg > 0):
++        return None
++
++    # Both have degree 0 in x_0
+     if not (df or dg):
+         F = dmp_LC(f, K)
+         G = dmp_LC(g, K)
+     else:
++        # This branch should not be reached due to the check above
+         if not df:
+             F = dmp_LC(f, K)
+             G = dmp_content(g, u, K)
+@@ -1113,6 +1122,19 @@ def dmp_ff_prs_gcd(f, g, u, K):
+     gc, G = dmp_primitive(g, u, K)
+ 
+     h = dmp_subresultants(F, G, u, K)[-1]
++    
++    # If the subresultant has degree 0 in the main variable,
++    # it might be because the polynomials involve different variables.
++    # We need to verify that h actually divides both F and G properly.
++    if dmp_degree(h, u) == 0:
++        # Check if h divides F by verifying h * quo(F, h) == F
++        # and similarly for G
++        cff = dmp_quo(F, h, u, K)
++        prod = dmp_mul(cff, h, u, K)
++        if prod != F:
++            # h doesn't properly divide F, so F and G are coprime
++            h = dmp_one(u, K)
++    
+     c, _, _ = dmp_ff_prs_gcd(fc, gc, u - 1, K)
+ 
+     _, h = dmp_primitive(h, u, K)
+@@ -1790,6 +1812,9 @@ def dmp_content(f, u, K):
+     if dmp_zero_p(f, u):
+         return cont
+ 
++    if dmp_degree(f, u) <= 0:
++        return dmp_one(v, K)
++
+     for c in f[1:]:
+         cont = dmp_gcd(cont, c, v, K)
+ 

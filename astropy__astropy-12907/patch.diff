@@ -1,0 +1,80 @@
+diff --git a/astropy/modeling/separable.py b/astropy/modeling/separable.py
+index a308e2729..f911fa36e 100644
+--- a/astropy/modeling/separable.py
++++ b/astropy/modeling/separable.py
+@@ -233,18 +233,53 @@ def _cstack(left, right):
+     """
+     noutp = _compute_n_outputs(left, right)
+ 
++    # Get n_inputs for left and right parts
+     if isinstance(left, Model):
+-        cleft = _coord_matrix(left, 'left', noutp)
++        left_n_inputs = left.n_inputs
+     else:
+-        cleft = np.zeros((noutp, left.shape[1]))
++        left_n_inputs = left.shape[1]
++    
++    if isinstance(right, Model):
++        right_n_inputs = right.n_inputs
++    else:
++        right_n_inputs = right.shape[1]
++    
++    total_n_inputs = left_n_inputs + right_n_inputs
++
++    if isinstance(left, Model):
++        if isinstance(left, CompoundModel):
++            sep_left = _separable(left)
++            cleft = np.zeros((noutp, total_n_inputs))
++            cleft[: sep_left.shape[0], : sep_left.shape[1]] = sep_left
++        else:
++            cleft = _coord_matrix(left, 'left', noutp)
++            # Expand to total width
++            cleft_expanded = np.zeros((noutp, total_n_inputs))
++            cleft_expanded[:, : cleft.shape[1]] = cleft
++            cleft = cleft_expanded
++    else:
++        cleft = np.zeros((noutp, total_n_inputs))
+         cleft[: left.shape[0], : left.shape[1]] = left
++
+     if isinstance(right, Model):
+-        cright = _coord_matrix(right, 'right', noutp)
++        if isinstance(right, CompoundModel):
++            sep_right = _separable(right)
++            cright = np.zeros((noutp, total_n_inputs))
++            col_offset = left_n_inputs
++            cright[-sep_right.shape[0]:, col_offset:col_offset + sep_right.shape[1]] = sep_right
++        else:
++            cright = _coord_matrix(right, 'right', noutp)
++            # Expand to total width and position correctly
++            cright_expanded = np.zeros((noutp, total_n_inputs))
++            col_offset = left_n_inputs
++            cright_expanded[:, col_offset:col_offset + cright.shape[1]] = cright
++            cright = cright_expanded
+     else:
+-        cright = np.zeros((noutp, right.shape[1]))
+-        cright[-right.shape[0]:, -right.shape[1]:] = 1
++        cright = np.zeros((noutp, total_n_inputs))
++        col_offset = left_n_inputs
++        cright[-right.shape[0]:, col_offset:col_offset + right.shape[1]] = right
+ 
+-    return np.hstack([cleft, cright])
++    return cleft + cright
+ 
+ 
+ def _cdot(left, right):
+@@ -269,10 +304,12 @@ def _cdot(left, right):
+         Return ``n_inputs``, ``n_outputs`` for a model or coord_matrix.
+         """
+         if isinstance(input, Model):
+-            coords = _coord_matrix(input, position, input.n_outputs)
++            if isinstance(input, CompoundModel):
++                return _separable(input)
++            else:
++                return _coord_matrix(input, position, input.n_outputs)
+         else:
+-            coords = input
+-        return coords
++            return input
+ 
+     cleft = _n_inputs_outputs(left, 'left')
+     cright = _n_inputs_outputs(right, 'right')
